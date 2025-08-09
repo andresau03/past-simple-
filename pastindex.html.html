@@ -1,0 +1,436 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Juego de Verbos — Base vs Past Simple</title>
+  <style>
+    :root{
+      --bg:#f7fbff; --panel:#ffffff; --muted:#6b7280;
+      --blue:#2b8fff; --orange:#ff8a3d; --accent:#f472b6;
+      --card-shadow: 0 6px 18px rgba(16,24,40,0.06);
+    }
+    *{box-sizing:border-box;font-family:Inter, system-ui, Arial, sans-serif}
+    body{margin:0;min-height:100vh;background:linear-gradient(180deg,#e6f2ff 0%, #f7fbff 100%);color:#0f1724;display:flex;flex-direction:column;align-items:center;padding:18px;}
+    .wrap{width:100%;max-width:1100px}
+    header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+    h1{font-size:20px;margin:0;color:#06335b}
+    .controls{display:flex;gap:10px;align-items:center}
+    select, button{padding:8px 12px;border-radius:10px;border:1px solid rgba(2,6,23,0.06);background:var(--panel);cursor:pointer}
+    button.primary{background:linear-gradient(90deg,var(--blue),#36a6ff);color:white;border:none;box-shadow:var(--card-shadow);font-weight:700}
+    .panel{background:var(--panel);border-radius:14px;padding:12px;box-shadow:var(--card-shadow);}
+    .top-stats{display:flex;gap:12px;align-items:center;color:var(--muted);font-size:14px}
+    .game{margin-top:12px;padding:12px;border-radius:12px}
+    .grid{display:grid;gap:10px;justify-items:stretch}
+    @media (min-width:1000px){ .grid{grid-template-columns:repeat(8,1fr)} }
+    @media (min-width:760px) and (max-width:999px){ .grid{grid-template-columns:repeat(6,1fr)} }
+    @media (max-width:759px){ .grid{grid-template-columns:repeat(4,1fr)} }
+    .card{background:white;border-radius:10px;min-height:84px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:10px;color:#062a3a;text-align:center;cursor:pointer;position:relative;transition:transform .18s,box-shadow .18s;border:1px solid rgba(2,6,23,0.03)}
+    .card.smalltext{font-size:12px;padding:8px 6px;min-height:60px}
+    .card.base{border-top:6px solid var(--blue)}
+    .card.past{border-top:6px solid var(--orange)}
+    .card.flipped{background:linear-gradient(180deg,#f8fcff 0%, #ffffff 100%);font-weight:700;transform:scale(1.02)}
+    .card.matched{background:linear-gradient(180deg,#e6fff4 0%, #d9fff0 100%);color:#03664f;cursor:default;box-shadow:0 10px 30px rgba(2,6,23,0.06);transform:none}
+    .small{font-size:12px;color:var(--muted);font-weight:600}
+    .info-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px}
+    .records{margin-top:12px;display:flex;gap:8px;flex-wrap:wrap}
+    .record-card{padding:8px 10px;border-radius:10px;background:linear-gradient(180deg,#ffffff,#fbfdff);border:1px solid rgba(2,6,23,0.03);font-size:13px}
+    .center{display:flex;align-items:center;justify-content:center}
+    .overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(2,6,23,0.45);z-index:120;visibility:hidden;opacity:0;transition:opacity .18s,visibility .18s}
+    .overlay.show{visibility:visible;opacity:1}
+    .modal{background:var(--panel);padding:18px;border-radius:12px;max-width:760px;width:92%;box-shadow:0 18px 40px rgba(2,6,23,0.18)}
+    .big-title{font-size:22px;color:#06335b;margin:0 0 6px 0}
+    .countdown{font-size:48px;font-weight:800;color:var(--accent);}
+    .win-box{padding:16px;border-radius:12px;background:linear-gradient(90deg,#fff5f0,#fffaf5);border:1px solid rgba(255,140,60,0.12)}
+    .btn-row{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
+    canvas#confetti{position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:110}
+  </style>
+</head>
+<body>
+  <canvas id="confetti"></canvas>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>Memoria de Verbos — Base ↔ Past Simple</h1>
+        <div class="small">Empareja la forma base con su pasado simple + oración. Tema claro y colorido.</div>
+      </div>
+      <div class="controls">
+        <div class="panel top-stats">
+          <span class="small"><strong>Movimientos:</strong> <span id="moves">0</span></span>
+          <span class="small"><strong>Tiempo:</strong> <span id="timer">00:00</span></span>
+          <span class="small"><strong>Emparejadas:</strong> <span id="matched">0</span>/<span id="totalPairs">0</span></span>
+        </div>
+      </div>
+    </header>
+
+    <section class="panel">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+        <div style="display:flex;gap:8px;align-items:center;">
+          <label class="small">Nivel:</label>
+          <select id="levelSelect" aria-label="Seleccionar nivel">
+            <option value="easy">Fácil (10 parejas)</option>
+            <option value="medium" selected>Medio (20 parejas)</option>
+            <option value="hard">Difícil (30 parejas)</option>
+          </select>
+          <button id="startBtn" class="primary">Iniciar</button>
+          <button id="shuffleBtn">Reiniciar</button>
+        </div>
+        <div class="info-row">
+          <div class="small">Tema visual: <span style="color:var(--blue)">Base (azul)</span> — <span style="color:var(--orange)">Past+oración (naranja)</span></div>
+        </div>
+      </div>
+
+      <div class="records" id="recordsContainer" aria-live="polite"></div>
+    </section>
+
+    <main class="game" id="gameArea">
+      <div id="grid" class="grid" aria-live="polite" style="margin-top:12px"></div>
+    </main>
+
+    <section style="margin-top:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <div class="small">Tabla de récords por nivel:</div>
+      <div id="recordsSummary" style="display:flex;gap:8px;flex-wrap:wrap"></div>
+    </section>
+
+    <footer style="margin-top:18px;color:var(--muted);font-size:13px">
+      Archivo listo para GitHub Pages — sube <code>index.html</code> al root del repo y activa Pages en la rama principal.
+    </footer>
+  </div>
+
+  <!-- Modal overlay for countdown and win -->
+  <div id="overlay" class="overlay" role="dialog" aria-modal="true">
+    <div class="modal panel" id="overlayContent">
+      <!-- dynamic content -->
+    </div>
+  </div>
+
+<script>
+const ALL_VERBS = [
+["go","went","I went to the park yesterday."],
+["be","was/were","She was happy last night."],
+["have","had","They had lunch at noon."],
+["do","did","He did his homework."],
+["say","said","She said hello to everyone."],
+["get","got","I got a gift for my birthday."],
+["make","made","He made a cake."],
+["know","knew","We knew the answer."],
+["think","thought","They thought about the problem."],
+["take","took","He took the book from the shelf."],
+["see","saw","I saw a bird outside."],
+["come","came","She came to the party."],
+["want","wanted","They wanted to go."],
+["use","used","He used my phone."],
+["find","found","She found a coin."],
+["give","gave","He gave me a present."],
+["tell","told","She told a story."],
+["work","worked","They worked all day."],
+["call","called","I called my friend."],
+["try","tried","He tried to help."],
+["ask","asked","She asked a question."],
+["need","needed","They needed help."],
+["feel","felt","I felt tired."],
+["become","became","He became a teacher."],
+["leave","left","She left early."],
+["put","put","I put the keys on the table."],
+["mean","meant","What he said meant a lot."],
+["keep","kept","She kept the secret."],
+["let","let","I let him borrow my pen."],
+["begin","began","She began her presentation."],
+["seem","seemed","It seemed like a good idea."],
+["help","helped","They helped us."],
+["talk","talked","We talked about school."],
+["turn","turned","He turned off the lights."],
+["start","started","She started the engine."],
+["show","showed","He showed me a photo."],
+["hear","heard","I heard a noise."],
+["play","played","They played soccer."],
+["run","ran","He ran to school."],
+["move","moved","She moved to a new house."],
+["live","lived","We lived in Bogotá."],
+["believe","believed","They believed in him."],
+["bring","brought","He brought snacks."],
+["happen","happened","It happened yesterday."],
+["write","wrote","She wrote a letter."],
+["provide","provided","They provided support."],
+["sit","sat","I sat near the window."],
+["stand","stood","She stood in line."],
+["lose","lost","He lost his wallet."],
+["pay","paid","I paid for the ticket."],
+["meet","met","They met at the café."],
+["include","included","The list included everyone."],
+["continue","continued","She continued talking."],
+["set","set","He set the table."],
+["learn","learned","We learned a lot."],
+["change","changed","I changed my clothes."],
+["lead","led","He led the group."],
+["understand","understood","She understood the question."],
+["watch","watched","They watched a movie."],
+["follow","followed","We followed the path."],
+["stop","stopped","He stopped suddenly."],
+["create","created","She created a website."],
+["speak","spoke","He spoke clearly."],
+["read","read","I read a good book."],
+["allow","allowed","They allowed us to enter."],
+["add","added","She added sugar."],
+["spend","spent","I spent my money."],
+["grow","grew","The plant grew fast."],
+["open","opened","He opened the door."],
+["walk","walked","They walked home."],
+["win","won","She won the race."],
+["offer","offered","He offered help."],
+["remember","remembered","I remembered her name."],
+["love","loved","They loved the movie."],
+["consider","considered","She considered the idea."],
+["appear","appeared","He appeared suddenly."],
+["buy","bought","I bought new shoes."],
+["wait","waited","We waited for the bus."],
+["serve","served","They served lunch."],
+["die","died","He died last year."],
+["send","sent","I sent an email."],
+["expect","expected","She expected a reply."],
+["build","built","He built a house."],
+["stay","stayed","They stayed late."],
+["fall","fell","She fell down."],
+["cut","cut","He cut his finger."],
+["reach","reached","We reached the top."],
+["kill","killed","They killed the monster."],
+["remain","remained","He remained calm."],
+["suggest","suggested","I suggested a solution."],
+["raise","raised","She raised her hand."],
+["pass","passed","They passed the test."],
+["sell","sold","He sold his bike."],
+["require","required","It required attention."],
+["report","reported","They reported the news."],
+["decide","decided","She decided to go."],
+["pull","pulled","He pulled the rope."],
+["return","returned","I returned the book."]
+];
+
+const LEVEL_SIZES = { easy: 10, medium: 20, hard: 30 };
+
+const gridEl = document.getElementById('grid');
+const movesEl = document.getElementById('moves');
+const timerEl = document.getElementById('timer');
+const matchedEl = document.getElementById('matched');
+const totalPairsEl = document.getElementById('totalPairs');
+const startBtn = document.getElementById('startBtn');
+const shuffleBtn = document.getElementById('shuffleBtn');
+const levelSelect = document.getElementById('levelSelect');
+const overlay = document.getElementById('overlay');
+const overlayContent = document.getElementById('overlayContent');
+const recordsContainer = document.getElementById('recordsContainer');
+const recordsSummary = document.getElementById('recordsSummary');
+
+let selectedVerbs = [];
+let deck = [];
+let first = null;
+let second = null;
+let lock = false;
+let moves = 0;
+let matches = 0;
+let totalPairs = 0;
+let timerInterval = null;
+let seconds = 0;
+
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+function playToneSequence(freqs, duration=0.08, type='square'){
+  let now = audioCtx.currentTime;
+  freqs.forEach((f, i) => {
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(f, now + i*duration*0.9);
+    g.gain.setValueAtTime(0.0001, now + i*duration*0.9);
+    g.gain.exponentialRampToValueAtTime(0.18, now + i*duration*0.9 + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + i*duration*0.9 + duration*0.9);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(now + i*duration*0.9);
+    o.stop(now + i*duration*0.9 + duration);
+  });
+}
+
+function soundMatch(){ playToneSequence([880, 1100, 1320], 0.06, 'square'); }
+function soundFail(){ playToneSequence([220, 180, 160], 0.06, 'sawtooth'); }
+function soundWin(){ playToneSequence([660,880,1100,1320], 0.08, 'triangle'); }
+
+function shuffle(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]];} return a; }
+function pickRandomVerbs(n){ const copy = [...ALL_VERBS]; shuffle(copy); return copy.slice(0,n); }
+function buildDeckFromVerbs(verbs){ const arr = []; verbs.forEach((v, idx)=>{ arr.push({id:idx, kind:'base', text:v[0]}); arr.push({id:idx, kind:'past', text: v[1] + " — " + v[2]}); }); return shuffle(arr); }
+
+function getRecords(){ const raw = localStorage.getItem('verb_game_records_v1'); if(!raw) return {}; try{ return JSON.parse(raw); }catch(e){ return {}; } }
+function saveRecords(obj){ localStorage.setItem('verb_game_records_v1', JSON.stringify(obj)); }
+
+function updateRecordsDisplay(){
+  const rec = getRecords();
+  recordsContainer.innerHTML='';
+  recordsSummary.innerHTML='';
+  ['easy','medium','hard'].forEach(lv=>{
+    const r = rec[lv] || {bestTime:null,bestMoves:null};
+    const card = document.createElement('div');
+    card.className='record-card';
+    card.innerHTML = `<strong>${lv==='easy'?'Fácil':lv==='medium'?'Medio':'Difícil'}</strong><div style="font-size:13px;margin-top:6px">Mejor tiempo: ${r.bestTime?formatTime(r.bestTime):'—'}<br>Menor movimientos: ${r.bestMoves||'—'}</div>`;
+    recordsContainer.appendChild(card);
+
+    const summ = document.createElement('div');
+    summ.className='record-card';
+    summ.style.minWidth='160px';
+    summ.innerHTML = `<strong>${lv==='easy'?'Fácil':lv==='medium'?'Medio':'Difícil'}</strong><div style="font-size:13px;margin-top:6px">Tiempo: ${r.bestTime?formatTime(r.bestTime):'—'} / Mov.: ${r.bestMoves||'—'}</div>`;
+    recordsSummary.appendChild(summ);
+  });
+}
+
+function resetState(){ first = null; second = null; lock=false; moves=0; matches=0; seconds=0; movesEl.textContent='0'; timerEl.textContent='00:00'; matchedEl.textContent='0'; totalPairsEl.textContent=totalPairs; clearInterval(timerInterval); timerInterval=null; gridEl.innerHTML=''; stopConfetti(); }
+function startTimer(){ timerInterval = setInterval(()=>{ seconds++; timerEl.textContent = formatTime(seconds); }, 1000); }
+function stopTimer(){ if(timerInterval) clearInterval(timerInterval); timerInterval=null; }
+function formatTime(s){ const mm = String(Math.floor(s/60)).padStart(2,'0'); const ss = String(s%60).padStart(2,'0'); return `${mm}:${ss}`; }
+
+function renderGrid(){
+  gridEl.innerHTML='';
+  deck.forEach((c, i)=>{
+    const d = document.createElement('div');
+    d.className = 'card smalltext ' + (c.kind==='base'?'base':'past');
+    d.dataset.id = c.id; d.dataset.kind = c.kind; d.dataset.index = i;
+    d.tabIndex = 0;
+    const small = document.createElement('div');
+    small.className='small';
+    small.textContent = c.kind==='base' ? 'base' : 'past';
+    const content = document.createElement('div');
+    content.className='content';
+    content.textContent = c.text;
+    d.appendChild(small); d.appendChild(content);
+    d.addEventListener('click', onCardClick);
+    d.addEventListener('keypress', (e)=>{ if(e.key==='Enter' || e.key===' ') onCardClick.call(d,e); });
+    gridEl.appendChild(d);
+  });
+}
+
+function onCardClick(e){
+  if(lock) return;
+  const el = this;
+  if(el.classList.contains('matched') || el.classList.contains('flipped')) return;
+  if(moves===0 && !timerInterval) startTimer();
+  el.classList.add('flipped');
+  if(!first){ first = el; return; }
+  second = el;
+  lock = true;
+  moves++; movesEl.textContent = moves;
+  if(first.dataset.id === second.dataset.id && first.dataset.kind !== second.dataset.kind){
+    setTimeout(()=>{
+      first.classList.add('matched'); second.classList.add('matched');
+      first.classList.remove('flipped'); second.classList.remove('flipped');
+      matches++; matchedEl.textContent = matches;
+      soundMatch();
+      lock=false; first=null; second=null;
+      if(matches === totalPairs) onWin();
+    }, 300);
+  } else {
+    soundFail();
+    setTimeout(()=>{
+      first.classList.remove('flipped'); second.classList.remove('flipped');
+      lock=false; first=null; second=null;
+    }, 900);
+  }
+}
+
+function onWin(){
+  stopTimer();
+  soundWin();
+  const rec = getRecords();
+  const level = levelSelect.value;
+  rec[level] = rec[level] || {bestTime:null,bestMoves:null};
+  const prevBestTime = rec[level].bestTime;
+  const prevBestMoves = rec[level].bestMoves;
+  let isRecord = false;
+  if(prevBestTime === null || seconds < prevBestTime || (seconds === prevBestTime && moves < prevBestMoves)){
+    rec[level].bestTime = seconds;
+    rec[level].bestMoves = moves;
+    saveRecords(rec);
+    isRecord = true;
+  }
+  updateRecordsDisplay();
+  showWinModal(isRecord);
+  if(isRecord) startConfetti();
+}
+
+function showOverlay(html){ overlayContent.innerHTML = html; overlay.classList.add('show'); }
+function hideOverlay(){ overlay.classList.remove('show'); overlayContent.innerHTML=''; stopConfetti(); }
+
+function startCountdownThenStartGame(){
+  showOverlay(`<div class="center"><div><h2 class="big-title">Preparados...</h2><div class="countdown" id="countdownNumber">3</div></div></div>`);
+  let n = 3;
+  const cd = setInterval(()=>{
+    n--;
+    const el = document.getElementById('countdownNumber');
+    if(el) el.textContent = String(n);
+    if(n<=0){
+      clearInterval(cd);
+      hideOverlay();
+    }
+  }, 900);
+}
+
+function showWinModal(isRecord){
+  const content = document.createElement('div');
+  content.innerHTML = `<div class="win-box"><h2>¡Felicidades! 🎉</h2><p>Completaste la partida en <strong>${formatTime(seconds)}</strong> y <strong>${moves}</strong> movimientos.</p>${isRecord?'<p style="color:#0b6f3c;font-weight:700">¡Nuevo récord! 🏆</p>':''}</div>`;
+  const btnRow = document.createElement('div'); btnRow.className='btn-row';
+  const playAgain = document.createElement('button'); playAgain.className='primary'; playAgain.textContent='Jugar otra vez';
+  const closeBtn = document.createElement('button'); closeBtn.textContent='Cerrar';
+  playAgain.addEventListener('click', ()=>{ hideOverlay(); initGame(); });
+  closeBtn.addEventListener('click', ()=>{ hideOverlay(); });
+  btnRow.appendChild(closeBtn); btnRow.appendChild(playAgain);
+  content.appendChild(btnRow);
+  overlayContent.innerHTML = ''; overlayContent.appendChild(content);
+  overlay.classList.add('show');
+}
+
+const confettiCanvas = document.getElementById('confetti');
+const confettiCtx = confettiCanvas.getContext('2d');
+let confettiPieces = []; let confettiActive = false; let confettiAnimId = null;
+function resizeCanvas(){ confettiCanvas.width = window.innerWidth; confettiCanvas.height = window.innerHeight; }
+window.addEventListener('resize', resizeCanvas); resizeCanvas();
+
+function startConfetti(){
+  confettiPieces = [];
+  const colors = ['#ff3b30','#ff9500','#ffcc00','#34c759','#0aa1ff','#5856d6','#ff2d55'];
+  for(let i=0;i<160;i++){
+    confettiPieces.push({
+      x: Math.random()*confettiCanvas.width,
+      y: Math.random()*-confettiCanvas.height,
+      w: 6+Math.random()*8,
+      h: 8+Math.random()*12,
+      vx: -2 + Math.random()*4,
+      vy: 2 + Math.random()*6,
+      r: Math.random()*360,
+      color: colors[Math.floor(Math.random()*colors.length)],
+      spin: Math.random()*0.2+0.05
+    });
+  }
+  confettiActive = true; renderConfetti();
+  setTimeout(()=>{ stopConfetti(); }, 6000);
+}
+
+function renderConfetti(){
+  confettiCtx.clearRect(0,0,confettiCanvas.width, confettiCanvas.height);
+  confettiPieces.forEach(p => {
+    p.x += p.vx; p.y += p.vy; p.r += p.spin; p.vy += 0.05;
+    confettiCtx.save();
+    confettiCtx.translate(p.x, p.y);
+    confettiCtx.rotate(p.r);
+    confettiCtx.fillStyle = p.color;
+    confettiCtx.fillRect(-p.w/2, -p.h/2, p.w, p.h);
+    confettiCtx.restore();
+  });
+  confettiPieces = confettiPieces.filter(p => p.y < confettiCanvas.height + 50);
+  if(confettiActive && confettiPieces.length) confettiAnimId = requestAnimationFrame(renderConfetti);
+  else stopConfetti();
+}
+
+function initGame(){ resetState(); const level = levelSelect.value; const n = LEVEL_SIZES[level]; totalPairs = n; const picked = pickRandomVerbs(n); selectedVerbs = picked; deck = buildDeckFromVerbs(picked); renderGrid(); totalPairsEl.textContent = totalPairs; updateRecordsDisplay(); startCountdownThenStartGame(); }
+startBtn.addEventListener('click', ()=>{ initGame(); });
+shuffleBtn.addEventListener('click', ()=>{ if(confirm('¿Reiniciar y mezclar?')) initGame(); });
+updateRecordsDisplay();
+startBtn.addEventListener('keypress', (e)=>{ if(e.key==='Enter') startBtn.click(); });
+</script>
+</body>
+</html>
